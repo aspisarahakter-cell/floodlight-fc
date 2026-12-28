@@ -69,7 +69,7 @@ table{background:#0b1c36cc;border-radius:12px;padding:8px}
 <div id="intro"><div><i style="animation-delay:0.50s">F</i><i style="animation-delay:0.72s">L</i><i style="animation-delay:0.94s">O</i><i style="animation-delay:1.16s">O</i><i style="animation-delay:1.38s">D</i><i style="animation-delay:1.60s">L</i><i style="animation-delay:1.82s">I</i><i style="animation-delay:2.04s">G</i><i style="animation-delay:2.26s">H</i><i style="animation-delay:2.48s">T</i><i style="animation-delay:2.70s">&nbsp;</i><i style="animation-delay:2.92s">F</i><i style="animation-delay:3.14s">C</i></div><p>made by Saqlain Studios</p></div>
 <div id="menu">Loading the stadium… If this stays, connect to the internet and reload.</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),R=Math.random,cl=(v,a,b)=>Math.max(a,Math.min(b,v)),hyp=Math.hypot;
 const TEAMS=[['Dhaka Tigers','DHT','#f28c00','#111111',84],['London Royals','LON','#d5202a','#ffffff',86],['Madrid Crowns','MAD','#f4f4f4','#c9a227',88],['Manchester Waves','MCW','#6cc5f0','#0b2a55',87],['Turin Stripes','TUR','#1b1b1b','#eeeeee',83],['Paris Lumière','PAR','#102a6b','#e0243a',85],['Rio Canaries','RIO','#ffdf1c','#12853f',86],['Tokyo Blossoms','TOK','#ff7eb0','#3a1247',81]];
@@ -253,18 +253,35 @@ function tag(){v3.set(active.x,4.5,active.z).project(cam);const e=$('tag');e.sty
 let cup=null;
 const clean=n=>String(n||'').replace(/[^a-z0-9_]/gi,'').slice(0,12);
 function login(msg=''){S=null;menu(`<h1>FLOODLIGHT<br>FC</h1><div class="col"><p>Choose a username (3 to 12 letters or numbers). Use a nickname, not your real name. ${msg}</p><input id="nm" maxlength="12" value="${clean(save.name)}">${btn('ok','Enter the stadium','','go')}</div>`,{ok:()=>{const n=clean($('nm').value);if(n.length<3)return login('Too short.');save.name=n;store();leave();if(peer){peer.destroy();peer=null}main()}})}
-function main(){S=null;$('pen').style.display='none';menu(`<h1>FLOODLIGHT<br>FC</h1><p>Welcome, ${clean(save.name)}. Coins: ${save.coins} &nbsp; · Version 9</p><div class="grid">${[['play','Kick off'],['multi','Multiplayer'],['squad','Ultimate team'],['career','Career mode'],['cup','Knockout cup'],['teams','Team selection'],['set','Settings'],['keys','Show keys'],['about','About creator'],['name','Change username']].map(([a,l],i)=>btn(a,l,'',i<3?'go':'')).join('')}</div>`,{play:()=>start(save.home,save.away),career,teams,set:settings,squad:()=>squad(),cup:cupMenu,multi:()=>multi(),name:()=>login(),pens:()=>shootout(save.home,save.away,w=>result(w?'You win the shootout!':'Shootout lost')),about:()=>result('Floodlight FC is made by Saqlain.'),keys:()=>result('<table>'+[['Move','WASD or arrows'],['Pass','J'],['Through ball','I'],['Shoot (hold)','K or Space'],['Tackle','L'],['Skill','U'],['Sprint','Shift'],['Switch player','Q'],['Keeper rush','R']].map(k=>`<tr><td>${k[0]}<th>${k[1]}`).join('')+'</table>')})}
+function main(){S=null;$('pen').style.display='none';menu(`<h1>FLOODLIGHT<br>FC</h1><p>Welcome, ${clean(save.name)}. Coins: ${save.coins} &nbsp; · Version 10</p><div class="grid">${[['play','Kick off'],['multi','Multiplayer'],['squad','Ultimate team'],['career','Career mode'],['cup','Knockout cup'],['teams','Team selection'],['set','Settings'],['keys','Show keys'],['about','About creator'],['name','Change username']].map(([a,l],i)=>btn(a,l,'',i<3?'go':'')).join('')}</div>`,{play:()=>start(save.home,save.away),career,teams,set:settings,squad:()=>squad(),cup:cupMenu,multi:()=>multi(),name:()=>login(),pens:()=>shootout(save.home,save.away,w=>result(w?'You win the shootout!':'Shootout lost')),about:()=>result('Floodlight FC is made by Saqlain.'),keys:()=>result('<table>'+[['Move','WASD or arrows'],['Pass','J'],['Through ball','I'],['Shoot (hold)','K or Space'],['Tackle','L'],['Skill','U'],['Sprint','Shift'],['Switch player','Q'],['Keeper rush','R']].map(k=>`<tr><td>${k[0]}<th>${k[1]}`).join('')+'</table>')})}
 /* online */
-// Optional TURN relay entries. Add provider-issued, temporary credentials here
-// (or populate window.FFC_TURN_SERVERS before this script loads). Do not use
-// public demo credentials: they may be disabled, rate-limited, or abused.
-const TURN_ICE_SERVERS = Array.isArray(window.FFC_TURN_SERVERS) ? window.FFC_TURN_SERVERS : [];
+/* online relay: works between different networks */
+function Relay(id){const me=this,H={},C={},box=k=>'floodlightfc-sq7/'+k,emit=(k,v)=>H[k]&&H[k](v);
+const cli=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{clientId:id+'-'+Math.random().toString(36).slice(2,8),connectTimeout:12000});
+const pub=(to,m,q=1)=>cli.publish(box(to),JSON.stringify({f:id,...m}),{qos:q});
+function make(peer,s){const h={},c={peer,s,open:false,seen:Date.now(),h,on:(k,f)=>h[k]=f,
+send:d=>pub(peer,{s,k:'d',d},d.type=='st'||d.type=='in'?0:1),
+close(){if(!C[s])return;delete C[s];c.open=false;clearInterval(c.hi);pub(peer,{s,k:'bye'})}};return C[s]=c}
+const drop=c=>{delete C[c.s];c.open=false;clearInterval(c.hi);c.h.close&&c.h.close()};
+me.open=false;me.on=(k,f)=>H[k]=f;
+cli.on('connect',()=>cli.subscribe(box(id),{qos:1},e=>{if(!e&&!me.open){me.open=true;emit('open')}}));
+cli.on('error',()=>emit('error',{type:'network'}));
+const fail=setTimeout(()=>{if(!me.open)emit('error',{type:'network'})},15000);
+cli.on('message',(t,buf)=>{let m;try{m=JSON.parse(String(buf))}catch(e){return}if(!m||typeof m.f!='string'||typeof m.s!='string')return;let c=C[m.s];
+if(m.k=='hello'){if(!c){c=make(m.f,m.s);c.open=true;emit('connection',c)}if(C[m.s])pub(m.f,{s:m.s,k:'ok'});return}
+if(!c||c.peer!=m.f)return;c.seen=Date.now();
+if(m.k=='ok'){if(!c.open){c.open=true;clearInterval(c.hi);c.h.open&&c.h.open()}}
+else if(m.k=='d'&&m.d)c.h.data&&c.h.data(m.d);else if(m.k=='bye')drop(c)});
+me.connect=to=>{const c=make(to,Math.random().toString(36).slice(2));let n=0;const hi=()=>{if(++n>8){clearInterval(c.hi);delete C[c.s];emit('error',{type:'peer-unavailable'})}else pub(to,{s:c.s,k:'hello'})};c.hi=setInterval(hi,1200);hi();return c};
+const beat=setInterval(()=>{for(const c of Object.values(C))if(c.open){if(Date.now()-c.seen>20000)drop(c);else pub(c.peer,{s:c.s,k:'ping'},0)}},3000);
+me.destroy=()=>{clearInterval(beat);clearTimeout(fail);for(const c of Object.values(C))c.close();cli.end()}}
+
 let peer=null,con=null,sendT=0;
 const tx=d=>{if(con&&con.open)con.send(d)};
 function leave(){const c=con;con=null;if(c)c.close()}
-function multi(msg=''){if(!window.Peer)return result('Online play could not load. Check the internet and reload.');
-if(!peer){peer=new Peer('floodfc-'+save.name.toLowerCase(),{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'},...TURN_ICE_SERVERS]}});peer.on('open',()=>{if(!S)multi(TURN_ICE_SERVERS.length?'Online. STUN and TURN relay configured.':'You are online. STUN enabled; TURN relay still needs provider credentials.')});peer.on('connection',hook);
-peer.on('error',e=>{const t=e.type=='unavailable-id'?'That username is in use. Change it.':e.type=='peer-unavailable'?'Player not found. They must have Multiplayer open.':'Connection problem. Different networks are supported, but this network may require a TURN relay. Try another connection.';if(e.type!='peer-unavailable'){peer.destroy();peer=null}con=null;result(t)});msg='Connecting…'}
+function multi(msg=''){if(!window.mqtt)return result('Online play could not load. Check the internet and reload.');
+if(!peer){peer=new Relay('floodfc-'+save.name.toLowerCase());peer.on('open',()=>{if(!S)multi('You are online.')});peer.on('connection',hook);
+peer.on('error',e=>{const t=e.type=='unavailable-id'?'That username is in use. Change it.':e.type=='peer-unavailable'?'Player not found. They must have Multiplayer open.':'Connection problem. Try again.';if(e.type!='peer-unavailable'){peer.destroy();peer=null}con=null;result(t)});msg='Connecting…'}
 menu(`<h2>Multiplayer</h2><div class="col"><p>Your username: <b>${clean(save.name)}</b>. Only play with people you know. ${msg}</p><input id="find" maxlength="12" placeholder="Friend's username">${btn('req','Send match request','','go')}${btn('m','Back')}</div>`,{m:main,req:()=>{const n=clean($('find').value).toLowerCase();if(!n||n==save.name.toLowerCase()||!peer.open)return;leave();hook(peer.connect('floodfc-'+n,{reliable:true}),true);multi('Request sent to '+n+'. Waiting…')}})}
 function hook(c,mine){if(mine){con=c;c.on('open',()=>c.send({type:'req',name:save.name}))}
 c.on('data',d=>{if(d.type=='req'){if(S||con)return c.close();con=c;menu(`<h2>${clean(d.name)} wants to play you</h2><div class="col">${btn('y','Accept','','go')}${btn('n','Decline')}</div>`,{y:()=>tx({type:'yes'}),n:()=>{leave();multi()}});return}
@@ -273,11 +290,11 @@ if(d.type=='yes'&&mine&&!S){const h=save.home,a=save.away;save.diff=1;start(h,a)
 else if(d.type=='go'&&!mine&&!S){const f=save.form;save.form=d.form?1:0;start(d.h&7,d.a&7);save.form=f;S.guest=true;S.freeze=0;say('You are team 2, attack left',3)}
 else if(d.type=='in'&&S&&S.net)S.in2={x:cl(+d.x||0,-1,1),z:cl(+d.z||0,-1,1),sp:!!d.sp};
 else if(d.type=='act'&&S&&S.net&&!S.over&&S.freeze<=0){const p=S.p2,me=ball.o==p,x=cl(+d.x||0,-1,1),z=cl(+d.z||0,-1,1);if(d.k=='pass'&&me)pass(p,x,z);else if(d.k=='through'&&me)pass(p,x,z,1);else if(d.k=='shoot'&&me)shoot(p,cl(+d.pow||0,0,1),z);else if(d.k=='tackle'&&!me)tackle(p);else if(d.k=='switch'&&!me)S.p2=nearest(1,ball.x,ball.z,p)}
-else if(d.type=='st'&&S&&S.guest&&!S.over){ball.x=d.b[0];ball.y=d.b[1];ball.z=d.b[2];d.p.forEach((v,i)=>{const p=P[i];if(p)[p.x,p.z,p.a,p.vx,p.vz,p.lunge]=v});S.score=d.sc;S.time=d.tm;active=P[d.a]||active;$('msg').textContent=d.m;hud()}
+else if(d.type=='st'&&S&&S.guest&&!S.over){ball.x=d.b[0];ball.y=d.b[1];ball.z=d.b[2];d.p.forEach((v,i)=>{const p=P[i];if(p)[p.tx,p.tz,p.a,p.vx,p.vz,p.lunge]=v});S.score=d.sc;S.time=d.tm;active=P[d.a]||active;$('msg').textContent=d.m;hud()}
 else if(d.type=='end'&&S&&S.guest){S.over=true;result('Full time '+(+d.sc[0])+' - '+(+d.sc[1]))}});
 c.on('close',()=>{if(c!=con)return;con=null;if(!S||!S.over)result('The other player left or declined.')})}
-function hostTick(dt){if((sendT+=dt)<.05)return;sendT=0;tx({type:'st',b:[ball.x,ball.y,ball.z],p:P.map(p=>[p.x,p.z,p.a,p.vx,p.vz,p.lunge]),sc:S.score,tm:S.time,a:P.indexOf(S.p2),m:$('msg').textContent})}
-function guestTick(dt){if((sendT+=dt)>.05){sendT=0;tx({type:'in',x:inp.x,z:inp.z,sp:keys.sprint})}draw(dt);radar();tag();const k=[.48,.7,1][save.view]*(1.5-save.zoom*.1)*cl(1.35/cam.aspect,1,1.35),x=cl(ball.x,-46,46);cam.position.set(x,31*k,ball.z*.8+46*k);cam.lookAt(x,0,ball.z*.8)}
+function hostTick(dt){if((sendT+=dt)<.08)return;sendT=0;tx({type:'st',b:[ball.x,ball.y,ball.z],p:P.map(p=>[p.x,p.z,p.a,p.vx,p.vz,p.lunge].map(v=>Math.round(v*100)/100)),sc:S.score,tm:S.time,a:P.indexOf(S.p2),m:$('msg').textContent})}
+function guestTick(dt){const e=Math.min(1,dt*12);for(const p of P)if(p.tx!=null){p.x+=(p.tx-p.x)*e;p.z+=(p.tz-p.z)*e}if((sendT+=dt)>.08){sendT=0;tx({type:'in',x:inp.x,z:inp.z,sp:keys.sprint})}draw(dt);radar();tag();const k=[.48,.7,1][save.view]*(1.5-save.zoom*.1)*cl(1.35/cam.aspect,1,1.35),x=cl(ball.x,-46,46);cam.position.set(x,31*k,ball.z*.8+46*k);cam.lookAt(x,0,ball.z*.8)}
 const result=t=>{S=null;$('pen').style.display='none';menu(`<h2>${t}</h2><div class="col">${btn('m','Main menu','','go')}</div>`,{m:main})};
 const STARS=['Falcon','Comet','Tiger','Blaze','Storm','Rocket','Viper','Titan','Ace','Flash','Phantom','Hawk'];
 function squad(msg=''){if(!save.ut)save.ut=NAMES.map(n=>({n,r:70}));const avg=Math.round(save.ut.reduce((t,c)=>t+c.r,0)/11),POS_=['GK','RB','CB','CB','LB','RM','CM','CM','LM','ST','ST'],card=(c,i)=>`<div class="fut ${c.r>=85?'gold':c.r>=75?'silver':'bronze'}" style="animation-delay:${i*.07}s;left:${[[50,86],[85,66],[62,70],[38,70],[15,66],[85,40],[62,45],[38,45],[15,40],[64,14],[36,14]][i][0]}%;top:${[[50,86],[85,66],[62,70],[38,70],[15,66],[85,40],[62,45],[38,45],[15,40],[64,14],[36,14]][i][1]}%"><b>${c.r}</b><small>${POS_[i]}</small>${badge(TEAMS[save.home],36)}<span>${c.n}</span><em>PAC ${c.r+i*7%9-4} SHO ${c.r+i*5%11-5}</em></div>`;
