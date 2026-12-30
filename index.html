@@ -606,4 +606,41 @@ for(let i=0;i<14;i++){const s=new T.Mesh(new T.PlaneGeometry(7.5,68),new T.MeshB
 const _start=start;start=(...a)=>{_start(...a);ren.domElement.style.filter=save.gfx>0?'saturate(1.2) contrast(1.08)':'';if(save.gfx>1&&sun.shadow){sun.shadow.mapSize.set(2048,2048);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}};
 })();
 </script>
+<script>
+/* stadium, fans, nets and player lighting */
+(()=>{
+const X=save.x;if(!X.g6){X.g6=1;save.hd=1;save.gfx=2;store()}
+const join=list=>{const p=[],n=[];for(const g of list){const q=g.index?g.toNonIndexed():g;p.push(...Array.from(q.attributes.position.array));n.push(...Array.from(q.attributes.normal.array))}const o=new T.BufferGeometry();o.setAttribute('position',new T.Float32BufferAttribute(p,3));o.setAttribute('normal',new T.Float32BufferAttribute(n,3));return o};
+const limb=(x,y,tilt)=>{const g=new T.CylinderGeometry(.09,.07,.62,5);g.rotateZ(tilt);g.translate(x,y,0);return g};
+/* fans: shoulders, legs, arms that go up for goals, waving flags */
+crowd.geometry=join([new T.CylinderGeometry(.36,.23,.72,8).scale(1,1,.65),new T.BoxGeometry(.4,.3,.5).translate(0,-.45,.12)]);
+const down=join([limb(-.4,-.02,-.18),limb(.4,-.02,.18)]),up=join([limb(-.52,.52,.55),limb(.52,.52,-.55)]);
+paintCrowd(TEAMS[save.home],TEAMS[save.away]);
+const arms=new T.InstancedMesh(down,new T.MeshLambertMaterial(),seats.length),d=new T.Object3D(),end=s=>Math.abs(s[0])>=61.5;
+seats.forEach((s,i)=>{d.position.set(...s);d.rotation.y=end(s)?Math.PI/2:0;d.updateMatrix();arms.setMatrixAt(i,d.matrix);crowd.setMatrixAt(i,d.matrix)});arms.instanceColor=crowd.instanceColor;crowd.instanceMatrix.needsUpdate=true;crowd.add(arms);
+const cloth=[0,1].map(()=>new T.MeshBasicMaterial({side:T.DoubleSide})),flags=[];
+seats.forEach((s,i)=>{if(i%53)return;const f=new T.Group();f.position.set(s[0],s[1]+.3,s[2]);const pole=new T.Mesh(new T.CylinderGeometry(.04,.04,2.2,5),new T.MeshBasicMaterial({color:0xdddddd}));pole.position.y=1.1;const c=new T.Mesh(new T.PlaneGeometry(1.6,1,6,1).translate(.8,0,0),cloth[s[0]<0?0:1]);c.position.y=1.8;f.add(pole,c);crowd.add(f);flags.push(c)});
+/* stadium roof, steelwork and light strips */
+const steel=new T.MeshLambertMaterial({color:0x9fb0c8}),dark=new T.MeshLambertMaterial({color:0x101b30}),lamp=new T.MeshBasicMaterial({color:0xf4fbff});
+const slab=(w,h,l,m,x,y,z)=>{const o=new T.Mesh(new T.BoxGeometry(w,h,l),m);o.position.set(x,y,z);scene.add(o);return o};
+slab(150,.3,.3,lamp,0,30.4,-78);slab(150,.3,.3,steel,0,33,-78);
+for(let x=-72;x<=72;x+=6){slab(.25,2.6,.25,steel,x,31.7,-78);slab(.2,4,.2,steel,x+3,31.7,-78).rotation.z=x%12?.95:-.95}
+for(const s of[-1,1]){slab(14,.7,100,dark,s*94,27,-8);slab(.3,.3,100,lamp,s*87,26.6,-8);for(let z=-56;z<=40;z+=16)slab(.6,27,.6,steel,s*100,13.5,z)}
+/* real 3D nets that bulge when a goal goes in */
+scene.children.filter(o=>o.geometry&&o.geometry.parameters&&o.geometry.parameters.width==2.2).forEach(o=>scene.remove(o));
+const nets=[-1,1].map(s=>{const v=[];const grid=(nu,nv,f)=>{for(let i=0;i<=nu;i++)for(let j=0;j<=nv;j++){if(i<nu)v.push(...f(i/nu,j/nv),...f((i+1)/nu,j/nv));if(j<nv)v.push(...f(i/nu,j/nv),...f(i/nu,(j+1)/nv))}};
+const back=s*54.7,x=u=>s*(52.5+2.2*u);
+grid(28,10,(u,w)=>[back,w*2.44,u*7.32-3.66]);grid(9,28,(u,w)=>[x(u),2.44,w*7.32-3.66]);for(const z of[-3.66,3.66])grid(9,10,(u,w)=>[x(u),w*2.44,z]);
+const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));const l=new T.LineSegments(g,new T.LineBasicMaterial({color:0xf5f8ff,transparent:true,opacity:.6}));l.frustumCulled=false;scene.add(l);return{s,v,g,t:9,z:0,y:1}});
+const _ms=milestone;milestone=t=>{_ms(t);const n=nets[ball.x>0?1:0];n.t=0;n.z=cl(ball.z,-3.3,3.3);n.y=cl(ball.y,.3,2.2)};
+/* player definition: fill light, back light and true shadows */
+scene.add(new T.HemisphereLight(0xdcefff,0x1d4a1d,.22));const rim=new T.DirectionalLight(0xbfd8ff,.38);rim.position.set(-35,24,-45);scene.add(rim);
+const _mp=makePlayer;makePlayer=(...a)=>{const m=_mp(...a);m.g.traverse(o=>{if(o.isMesh&&!(o.geometry&&o.geometry.type=='CircleGeometry'))o.castShadow=save.gfx>0});return m};
+const _start=start;start=(...a)=>{_start(...a);cloth[0].color.set(S.teams[0][2]);cloth[1].color.set(S.teams[1][2])};
+let last=0;(function live(t){requestAnimationFrame(live);const dt=Math.min((t-last)/1000||.016,.05);last=t;
+arms.geometry=S&&S.after&&S.freeze>0?up:down;
+flags.forEach((f,i)=>f.rotation.y=Math.sin(t/260+i)*.45);
+for(const n of nets)if(n.t<2.5){n.t+=dt;const b=n.t>=2.5?0:.9*Math.exp(-n.t*1.8)*Math.cos(n.t*9),a=n.g.attributes.position;for(let i=0;i<n.v.length/3;i++){const x=n.v[i*3],y=n.v[i*3+1],z=n.v[i*3+2];a.setX(i,x+n.s*b*Math.exp(-((z-n.z)**2+(y-n.y)**2)/1.5)*(Math.abs(x)-52.5)/2.2)}a.needsUpdate=true}})(0);
+})();
+</script>
 </body></html>
